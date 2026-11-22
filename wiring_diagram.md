@@ -1,6 +1,6 @@
 # Pool Ball Server — Wiring Diagram & Pinout Guide
 
-This guide matches the pin assignments in [code.py](file:///p:/3D-Printing/Kent_Models/PoolBallServer/PoolBallServer/code.py) for the **Seeed Studio XIAO ESP32-C6**, **ULN2003 Stepper Driver**, **5V 28BYJ-48 Stepper Motor**, and **three active-LOW tactile switches**.
+This guide matches the pin assignments in [code.py](file:///p:/3D-Printing/Kent_Models/PoolBallServer/PoolBallServer/code.py) for the **Seeed Studio XIAO ESP32-C6**, **ULN2003 Stepper Driver**, **5V 28BYJ-48 Stepper Motor**, **three active-LOW tactile switches**, and the **illuminated Trigger Switch status LED**.
 
 ---
 
@@ -28,6 +28,7 @@ flowchart LR
         D4["D4 (GPIO22) - Pull-Up"]
         D5["D5 (GPIO23) - Pull-Up"]
         D6["D6 (GPIO16) - Pull-Up"]
+        D7["D7 (GPIO17) - LED Out"]
     end
 
     subgraph DRV["ULN2003 Driver Board"]
@@ -44,8 +45,9 @@ flowchart LR
         M28["5V 28BYJ-48\nStepper Motor"]
     end
 
-    subgraph SW["Tactile Switches (Active-LOW)"]
-        SW_TRIG["Trigger (90° Serve)"]
+    subgraph SW["Tactile Switches (Active-LOW) & Status LED"]
+        SW_TRIG["Trigger Switch (90° Serve)"]
+        LED_TRIG["Trigger Built-in LED\n(Adafruit #3433 - Internal 1KΩ)"]
         SW_FWD["Nudge Forward"]
         SW_REV["Nudge Backward"]
         GND_BUS(("Common GND Bus"))
@@ -66,6 +68,9 @@ flowchart LR
     D4 --- SW_TRIG
     SW_TRIG --- GND_BUS
 
+    D7 -->|"Anode (+)"| LED_TRIG
+    LED_TRIG ---|"Cathode (-)"| GND_BUS
+
     D5 --- SW_FWD
     SW_FWD --- GND_BUS
 
@@ -85,12 +90,12 @@ Looking down at the **Seeed Studio XIAO ESP32-C6** with the **USB-C port at the 
                   [ USB-C Port ]
               +--------------------+
    ULN2003 IN1 <-- | D0          5V  | --> ULN2003 (+) 5V
-   ULN2003 IN2 <-- | D1          GND | --> Common GND (ULN2003 (-) & All 3 Switches)
+   ULN2003 IN2 <-- | D1          GND | --> Common GND (ULN2003 (-), Switches, LED (-))
    ULN2003 IN3 <-- | D2          3V3 |     (Unused)
    ULN2003 IN4 <-- | D3          D10 |     (Unused)
 Trigger Switch <-- | D4           D9 |     (Unused)
  Nudge Forward <-- | D5           D8 |     (Unused)
-Nudge Backward <-- | D6           D7 |     (Unused)
+Nudge Backward <-- | D6           D7 | --> Trigger Switch LED (+) [Direct - Built-in 1KΩ]
               +--------------------+
 ```
 
@@ -101,18 +106,33 @@ Nudge Backward <-- | D6           D7 |     (Unused)
 | From (XIAO ESP32-C6) | GPIO | To Component | Target Pin / Terminal | Wire Function |
 | :--- | :--- | :--- | :--- | :--- |
 | **`5V`** (Right row, pin 1) | — | ULN2003 Board | **`+` (5V)** | 5V Motor Power (from USB-C VBUS) |
-| **`GND`** (Right row, pin 2) | — | ULN2003 & Switches | **`-` (GND)** & Switch Commons | Common Ground Bus |
+| **`GND`** (Right row, pin 2) | — | ULN2003, Switches, LED | **`-` (GND)**, Switch Commons, LED `-` | Common Ground Bus |
 | **`D0`** (Left row, pin 1) | `GPIO0` | ULN2003 Board | **`IN1`** | Stepper Phase A |
 | **`D1`** (Left row, pin 2) | `GPIO1` | ULN2003 Board | **`IN2`** | Stepper Phase B |
 | **`D2`** (Left row, pin 3) | `GPIO2` | ULN2003 Board | **`IN3`** | Stepper Phase C |
 | **`D3`** (Left row, pin 4) | `GPIO21` | ULN2003 Board | **`IN4`** | Stepper Phase D |
-| **`D4`** (Left row, pin 5) | `GPIO22` | Trigger Switch | **Terminal A** (Terminal B → `GND`) | Active-LOW 90° Release |
-| **`D5`** (Left row, pin 6) | `GPIO23` | Nudge Fwd Switch | **Terminal A** (Terminal B → `GND`) | Active-LOW Nudge Forward |
-| **`D6`** (Left row, pin 7) | `GPIO16` | Nudge Rev Switch | **Terminal A** (Terminal B → `GND`) | Active-LOW Nudge Backward |
+| **`D4`** (Left row, pin 5) | `GPIO22` | Trigger Switch | **Switch Terminal A** (Term B → `GND`) | Active-LOW 90° Release |
+| **`D5`** (Left row, pin 6) | `GPIO23` | Nudge Fwd Switch | **Switch Terminal A** (Term B → `GND`) | Active-LOW Nudge Forward |
+| **`D6`** (Left row, pin 7) | `GPIO16` | Nudge Rev Switch | **Switch Terminal A** (Term B → `GND`) | Active-LOW Nudge Backward |
+| **`D7`** (Right row, pin 7) | `GPIO17` | Trigger Switch LED | **LED Anode `+` Direct** (Cathode `-` → `GND`) | Status LED (`Steady` / `Fast` / `Slow`) |
 
 ---
 
-## 4. Hardware & Assembly Notes
+## 4. Trigger Switch LED Behavior & Hardware Note (Adafruit #3433)
+
+| System State | Trigger LED State | Blink Rate (`code.py`) |
+| :--- | :--- | :--- |
+| **Standby (Idle)** | **Steady ON** | Continuous `HIGH` (`3.3V`) |
+| **Trigger Pressed (90° Rotation)** | **Fast Blink** | Toggles every `70 ms` (~7 Hz flash) during rotation |
+| **Nudge Forward / Backward Held** | **Slow Blink** | Toggles every `250 ms` (~2 Hz flash) while button held |
+
+> [!NOTE]
+> **No External Resistor Needed (Adafruit #3433 Mini Illuminated Pushbutton):**
+> The Adafruit #3433 switch includes a **built-in `1 KΩ` current-limiting resistor** inside the switch body. Wire **`D7` directly to the `+` (Anode) lug** and the **`-` (Cathode) lug directly to `GND`** (you can bridge the switch's `-` LED lug straight to its `GND` switch lug right at the button so only 3 wires run back to the XIAO: `D4`, `D7`, and `GND`).
+
+---
+
+## 5. Hardware & Assembly Notes
 
 > [!IMPORTANT]
 > **ULN2003 Power Jumper (`ON/OFF` Jumper Cap):**
@@ -120,12 +140,9 @@ Nudge Backward <-- | D6           D7 |     (Unused)
 
 > [!TIP]
 > **USB-C Power Pack Auto-Shutoff:**
-> Because [code.py](file:///p:/3D-Printing/Kent_Models/PoolBallServer/PoolBallServer/code.py) immediately de-energizes the stepper coils after each move (`deenergize_coils()`), the idle current draw is only ~25–40 mA (just the XIAO ESP32-C6). Some consumer USB power banks turn off their 5V output after 30–60 seconds if current stays below ~60 mA.
-> - **If your power bank shuts off while idle:** Use a power bank with "Low-Current / Trickle-Charge Mode" (often activated by double-pressing or holding the power bank button), or a simple USB battery holder without auto-shutoff.
+> Because [code.py](file:///p:/3D-Printing/Kent_Models/PoolBallServer/PoolBallServer/code.py) immediately de-energizes the stepper coils after each move (`deenergize_coils()`), the idle current draw is low (~30–45 mA including the steady Trigger LED). If your USB power bank turns off after 30–60 seconds of idle time, enable its "Low-Current / Trickle-Charge Mode" or use a power pack without auto-shutoff.
 
 ### Quick Bench Verification Checklist
-1. **Before mounting the star wheel:** Plug in the USB-C cable and verify all four LEDs (`A, B, C, D`) on the ULN2003 board are **OFF** when idle.
-2. **Test Nudge Forward (`D5`):** Hold the Nudge Forward button—all four LEDs should glow/flicker and the shaft should turn smoothly; release the button and verify all four LEDs turn **completely OFF**.
-3. **Test Nudge Backward (`D6`):** Hold Nudge Backward and verify the shaft reverses direction and LEDs turn off on release.
-4. **Test Trigger (`D4`):** Tap and hold the Trigger button—the motor should rotate exactly **90° (quarter turn)**, turn off all LEDs, and wait until you release and press again before serving the next ball.
-
+1. **Standby Check:** Plug in USB-C power. The **Trigger Switch LED (`D7`) should glow steady ON**, and all four ULN2003 phase LEDs (`A, B, C, D`) should be **OFF**.
+2. **Test Nudge Forward (`D5`) & Backward (`D6`):** Hold either Nudge button—the **Trigger Switch LED should blink slowly** while the shaft rotates, then return to **steady ON** (and ULN2003 LEDs turn **OFF**) immediately when released.
+3. **Test Trigger (`D4`):** Press the Trigger button—the **Trigger Switch LED should blink rapidly** while the star wheel turns 90°, then return to **steady ON** once the serve completes.
