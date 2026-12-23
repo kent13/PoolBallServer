@@ -9,7 +9,7 @@
 // ==========================================
 // RENDER SELECTION
 // ==========================================
-render_part = 1;
+render_part = 6;
 // 1 = Unified Switchback Track Only (with alignment sockets at exit)
 // 2 = 80mm Straight & Level Extension Track Only (pins on entry, sockets on exit)
 // 3 = 40mm Off-Ramp Only (Short / Steep)
