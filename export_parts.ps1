@@ -20,7 +20,7 @@ param(
 
     [string]$OutputDir = (Join-Path $PSScriptRoot "exports"),
 
-    [int[]]$Parts = @(1, 2, 3, 4, 5, 6, 7, 8, 9)
+    [int[]]$Parts = @(1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 15, 16, 17)
 )
 
 $ErrorActionPreference = "Stop"
@@ -57,6 +57,11 @@ $partMap = @{
     8  = "08_80mm_Curved_OffRamp_45deg_Left"
     9  = "09_80mm_Curved_OffRamp_45deg_Right"
     11 = "11_All_Parts_Separated_Layout"
+    12 = "12_AdjSlope_OffRamp_Frame"
+    13 = "13_AdjSlope_Deck_And_Wedge"
+    15 = "15_RubberBand_Brake_OffRamp"
+    16 = "16_SJog_CatchTrickle_OffRamp_Body"
+    17 = "17_SJog_Bumper_Inserts_Pair"
 }
 
 if (-not (Test-Path $OutputDir)) {

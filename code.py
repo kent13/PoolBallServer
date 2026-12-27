@@ -41,6 +41,21 @@ DEBOUNCE_DELAY = 0.05               # 50ms switch debounce
 LED_FAST_BLINK_INTERVAL = 0.07      # Fast blink during 90° rotation (~7 Hz flash)
 LED_SLOW_BLINK_INTERVAL = 0.25      # Slow blink while nudge buttons are pressed (~2 Hz flash)
 
+# ==========================================
+# 2B. USB POWER BANK KEEP-ALIVE CONFIGURATION
+# ==========================================
+# Pulses opposing stepper coils briefly while idle so USB-C battery packs don't auto-shutoff.
+# Opposing coils cancel magnetically -> zero motor movement, zero drift, ~1-2% duty cycle (negligible heat/drain).
+KEEPALIVE_ENABLED = True
+KEEPALIVE_INTERVAL = 10.0           # Seconds between pulses (lower to 5.0-8.0 if pack still sleeps)
+KEEPALIVE_PULSE_DURATION = 0.20     # Pulse duration in seconds (200ms; raise to 0.35-0.50 if needed)
+KEEPALIVE_TIMEOUT = 15 * 60         # Stop keep-alive after 15 minutes (900s) with no button presses so pack can sleep
+STATUS_PRINT_INTERVAL = 10.0        # Print keep-alive timeout status to REPL every 10 seconds
+# Opposing-coil pattern (both cancel magnetic torque cleanly):
+#   (1, 0, 1, 0) -> ~160-200mA load pulse (recommended default)
+#   (1, 1, 1, 1) -> ~320-380mA load pulse (for stubborn power banks with higher sleep thresholds)
+KEEPALIVE_COIL_PATTERN = (1, 0, 1, 0)
+
 # 8-step half-stepping sequence for smooth torque and accuracy on 28BYJ-48
 HALF_STEP_SEQ = (
     (1, 0, 0, 0),
@@ -85,6 +100,10 @@ btn_nudge_rev = make_button(PIN_NUDGE_REV)
 # Track current phase index (0..7) so consecutive moves don't jump phases
 current_step_index = 0
 last_led_toggle_time = time.monotonic()
+last_keepalive_time = time.monotonic()
+last_button_time = time.monotonic()
+last_status_print_time = time.monotonic()
+keepalive_timed_out = False
 
 
 # ==========================================
@@ -108,6 +127,48 @@ def deenergize_coils():
     """Immediately cut power to all stepper coils to prevent battery drain and motor heating."""
     for coil in coils:
         coil.value = False
+
+
+def format_mm_ss(seconds):
+    """Format a duration in seconds as MM:SS for readable REPL status logs."""
+    total = max(0, int(seconds))
+    return "{:02d}:{:02d}".format(total // 60, total % 60)
+
+
+def print_keepalive_status(now):
+    """Print current KEEPALIVE_TIMEOUT status to the serial REPL."""
+    idle = now - last_button_time
+    if not KEEPALIVE_ENABLED:
+        print("Keep-alive status: DISABLED | Idle: {}".format(format_mm_ss(idle)))
+    elif keepalive_timed_out:
+        print("Keep-alive status: TIMED OUT | Idle: {} / {} (waiting for power pack sleep)".format(
+            format_mm_ss(idle), format_mm_ss(KEEPALIVE_TIMEOUT)
+        ))
+    else:
+        remaining = max(0.0, KEEPALIVE_TIMEOUT - idle)
+        print("Keep-alive status: ACTIVE | Idle: {} | Remaining: {} / {}".format(
+            format_mm_ss(idle), format_mm_ss(remaining), format_mm_ss(KEEPALIVE_TIMEOUT)
+        ))
+
+
+def pulse_keepalive():
+    """
+    Briefly energize magnetically opposing coils to draw a short load spike (~160-200mA)
+    that resets a USB power bank's auto-shutoff timer without moving the stepper motor.
+    Exits immediately if any button is pressed so input latency stays < 10ms.
+    """
+    global last_keepalive_time
+    start = time.monotonic()
+    try:
+        for i in range(4):
+            coils[i].value = bool(KEEPALIVE_COIL_PATTERN[i])
+        while (time.monotonic() - start) < KEEPALIVE_PULSE_DURATION:
+            if (not btn_trigger.value) or (not btn_nudge_fwd.value) or (not btn_nudge_rev.value):
+                break
+            time.sleep(0.01)
+    finally:
+        deenergize_coils()
+    last_keepalive_time = time.monotonic()
 
 
 def step_motor(steps, direction=1, delay=STEP_DELAY, blink_interval=None):
@@ -154,18 +215,30 @@ def serve_one_ball():
 # ==========================================
 deenergize_coils()
 set_led_standby()
+last_keepalive_time = time.monotonic()
+last_button_time = time.monotonic()
+last_status_print_time = time.monotonic()
+keepalive_timed_out = False
 print("Pool Ball Server Ready.")
 print("  D4: Trigger (90-deg release)")
 print("  D5: Nudge Forward")
 print("  D6: Nudge Backward")
 print("  D7: Trigger Switch LED (Steady=Standby, Fast=Serve, Slow=Nudge)")
+if KEEPALIVE_ENABLED:
+    print("  Power Bank Keep-Alive: ON (every {}s, {}ms pulse, {} min inactivity timeout)".format(
+        KEEPALIVE_INTERVAL, int(KEEPALIVE_PULSE_DURATION * 1000), int(KEEPALIVE_TIMEOUT // 60)
+    ))
 
 while True:
     # 1. Trigger Button (Active-LOW: False = Pressed)
     if not btn_trigger.value:
         time.sleep(DEBOUNCE_DELAY)
         if not btn_trigger.value:
+            keepalive_timed_out = False
             serve_one_ball()
+            now = time.monotonic()
+            last_button_time = now
+            last_keepalive_time = now
             # Wait for trigger button release so holding it doesn't dump all 12 balls
             while not btn_trigger.value:
                 time.sleep(0.02)
@@ -173,6 +246,7 @@ while True:
 
     # 2. Nudge Forward Button (Slow blink while held, immediate de-energize & steady LED on release)
     elif not btn_nudge_fwd.value:
+        keepalive_timed_out = False
         last_led_toggle_time = time.monotonic()
         trigger_led.value = False
         try:
@@ -186,10 +260,14 @@ while True:
         finally:
             deenergize_coils()
             set_led_standby()
+            now = time.monotonic()
+            last_button_time = now
+            last_keepalive_time = now
         time.sleep(DEBOUNCE_DELAY)
 
     # 3. Nudge Backward Button (Slow blink while held, immediate de-energize & steady LED on release)
     elif not btn_nudge_rev.value:
+        keepalive_timed_out = False
         last_led_toggle_time = time.monotonic()
         trigger_led.value = False
         try:
@@ -203,10 +281,34 @@ while True:
         finally:
             deenergize_coils()
             set_led_standby()
+            now = time.monotonic()
+            last_button_time = now
+            last_keepalive_time = now
         time.sleep(DEBOUNCE_DELAY)
 
     else:
-        # Standby: keep LED glowing steady and poll inputs
-        if not trigger_led.value:
-            set_led_standby()
+        # Standby: check 15-minute inactivity timeout before pulsing keep-alive
+        now = time.monotonic()
+        if KEEPALIVE_ENABLED and not keepalive_timed_out:
+            if (now - last_button_time) >= KEEPALIVE_TIMEOUT:
+                keepalive_timed_out = True
+                deenergize_coils()
+                trigger_led.value = False  # Turn off standby LED so pack can sleep & indicate timeout
+                print("Inactivity timeout ({} min) reached. Keep-alive stopped so power pack can sleep.".format(
+                    int(KEEPALIVE_TIMEOUT // 60)
+                ))
+            else:
+                if not trigger_led.value:
+                    set_led_standby()
+                if (now - last_keepalive_time) >= KEEPALIVE_INTERVAL:
+                    pulse_keepalive()
+        elif not KEEPALIVE_ENABLED:
+            if not trigger_led.value:
+                set_led_standby()
+
+        # Print current KEEPALIVE_TIMEOUT status every 10 seconds
+        if (now - last_status_print_time) >= STATUS_PRINT_INTERVAL:
+            print_keepalive_status(now)
+            last_status_print_time = now
+
         time.sleep(0.01)
