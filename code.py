@@ -45,16 +45,17 @@ LED_SLOW_BLINK_INTERVAL = 0.25      # Slow blink while nudge buttons are pressed
 # 2B. USB POWER BANK KEEP-ALIVE CONFIGURATION
 # ==========================================
 # Pulses opposing stepper coils briefly while idle so USB-C battery packs don't auto-shutoff.
-# Opposing coils cancel magnetically -> zero motor movement, zero drift, ~1-2% duty cycle (negligible heat/drain).
+# Opposing coils cancel magnetically -> zero motor movement, zero drift, ~6.7% duty cycle (~0.08W avg -> stays cool).
+# Note: Many power bank ICs (e.g., IP5306, ~32s timeout) filter out short 200ms pulses and need ~1s at >250mA.
 KEEPALIVE_ENABLED = True
-KEEPALIVE_INTERVAL = 10.0           # Seconds between pulses (lower to 5.0-8.0 if pack still sleeps)
-KEEPALIVE_PULSE_DURATION = 0.20     # Pulse duration in seconds (200ms; raise to 0.35-0.50 if needed)
+KEEPALIVE_INTERVAL = 15.0           # Seconds between pulses (well inside ~30s shutoff window)
+KEEPALIVE_PULSE_DURATION = 1.0      # Pulse duration in seconds (1.0s beats 1s averaging filters; still interruptible in <10ms)
 KEEPALIVE_TIMEOUT = 15 * 60         # Stop keep-alive after 15 minutes (900s) with no button presses so pack can sleep
 STATUS_PRINT_INTERVAL = 10.0        # Print keep-alive timeout status to REPL every 10 seconds
 # Opposing-coil pattern (both cancel magnetic torque cleanly):
-#   (1, 0, 1, 0) -> ~160-200mA load pulse (recommended default)
-#   (1, 1, 1, 1) -> ~320-380mA load pulse (for stubborn power banks with higher sleep thresholds)
-KEEPALIVE_COIL_PATTERN = (1, 0, 1, 0)
+#   (1, 0, 1, 0) -> ~150-180mA load pulse (light)
+#   (1, 1, 1, 1) -> ~300-340mA load pulse (cancels both Phase A & B — clears stubborn power bank thresholds)
+KEEPALIVE_COIL_PATTERN = (1, 1, 1, 1)
 
 # 8-step half-stepping sequence for smooth torque and accuracy on 28BYJ-48
 HALF_STEP_SEQ = (

@@ -140,7 +140,7 @@ Nudge Backward <-- | D6           D7 | --> Trigger Switch LED (+) [Direct - Buil
 
 > [!TIP]
 > **USB-C Power Pack Auto-Shutoff:**
-> Because [code.py](file:///p:/3D-Printing/Kent_Models/PoolBallServer/PoolBallServer/code.py) immediately de-energizes the stepper coils after each move (`deenergize_coils()`), the idle current draw is low (~30–45 mA including the steady Trigger LED). If your USB power bank turns off after 30–60 seconds of idle time, enable its "Low-Current / Trickle-Charge Mode" or use a power pack without auto-shutoff.
+> Because [code.py](file:///p:/3D-Printing/Kent_Models/PoolBallServer/PoolBallServer/code.py) immediately de-energizes the stepper coils after each move (`deenergize_coils()`), the idle current draw is low (~30–45 mA including the steady Trigger LED). If your USB power bank turns off after 30–60 seconds of idle time, enable its "Low-Current / Trickle-Charge Mode" or use a power pack without auto-shutoff. I have added a routine to pulse the keep-alive every 10 seconds for 200ms to keep the power bank from sleeping. The timeout is set to 15 minutes.                   
 
 ### Quick Bench Verification Checklist
 1. **Standby Check:** Plug in USB-C power. The **Trigger Switch LED (`D7`) should glow steady ON**, and all four ULN2003 phase LEDs (`A, B, C, D`) should be **OFF**.
