@@ -5,3 +5,8 @@ CircuitPythonSeeedStudio/lib
 adafruit-circuitpython-seeed_xiao_esp32c6-en_US-10.3.1.bin
 
 CircuitPythonSeeedStudio/adafruit-circuitpython-seeed_xiao_esp32c6-en_US-11.0.1.bin
+
+# Ignore large raw video files (GitHub 100 MB limit; host compressed MP4 via GitHub drag-and-drop or YouTube)
+*.MOV
+*.mov
+

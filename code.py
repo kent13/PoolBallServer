@@ -5,6 +5,7 @@
 # Status LED: Trigger Switch LED (Steady in Standby, Fast Blink on 90° Serve, Slow Blink on Nudge)
 
 import time
+import alarm
 import board
 import digitalio
 
@@ -51,6 +52,7 @@ KEEPALIVE_ENABLED = True
 KEEPALIVE_INTERVAL = 15.0           # Seconds between pulses (well inside ~30s shutoff window)
 KEEPALIVE_PULSE_DURATION = 1.0      # Pulse duration in seconds (1.0s beats 1s averaging filters; still interruptible in <10ms)
 KEEPALIVE_TIMEOUT = 15 * 60         # Stop keep-alive after 15 minutes (900s) with no button presses so pack can sleep
+DEEP_SLEEP_ON_TIMEOUT = True        # Enter ESP32-C6 deep sleep (<0.05mA) on timeout so USB power pack shuts down cleanly
 STATUS_PRINT_INTERVAL = 10.0        # Print keep-alive timeout status to REPL every 10 seconds
 # Opposing-coil pattern (both cancel magnetic torque cleanly):
 #   (1, 0, 1, 0) -> ~150-180mA load pulse (light)
@@ -128,6 +130,21 @@ def deenergize_coils():
     """Immediately cut power to all stepper coils to prevent battery drain and motor heating."""
     for coil in coils:
         coil.value = False
+
+
+def enter_deep_sleep():
+    """
+    Shut down stepper coils, turn off the Trigger LED, and put the XIAO ESP32-C6 into
+    indefinite deep sleep (<0.05mA) so the USB battery pack auto-shuts off cleanly.
+    Wake by pressing the battery pack power button, replugging USB-C, or pressing XIAO Reset.
+    """
+    deenergize_coils()
+    trigger_led.value = False
+    print("Inactivity timeout ({} min) reached. Entering deep sleep so power pack can shut down...".format(
+        int(KEEPALIVE_TIMEOUT // 60)
+    ))
+    time.sleep(0.2)  # Allow serial message to flush if REPL is attached
+    alarm.exit_and_deep_sleep_until_alarms()
 
 
 def format_mm_ss(seconds):
@@ -226,8 +243,11 @@ print("  D5: Nudge Forward")
 print("  D6: Nudge Backward")
 print("  D7: Trigger Switch LED (Steady=Standby, Fast=Serve, Slow=Nudge)")
 if KEEPALIVE_ENABLED:
-    print("  Power Bank Keep-Alive: ON (every {}s, {}ms pulse, {} min inactivity timeout)".format(
-        KEEPALIVE_INTERVAL, int(KEEPALIVE_PULSE_DURATION * 1000), int(KEEPALIVE_TIMEOUT // 60)
+    print("  Power Bank Keep-Alive: ON (every {}s, {}ms pulse, {} min timeout -> {})".format(
+        KEEPALIVE_INTERVAL,
+        int(KEEPALIVE_PULSE_DURATION * 1000),
+        int(KEEPALIVE_TIMEOUT // 60),
+        "Deep Sleep" if DEEP_SLEEP_ON_TIMEOUT else "Stop Pulses Only",
     ))
 
 while True:
@@ -288,24 +308,24 @@ while True:
         time.sleep(DEBOUNCE_DELAY)
 
     else:
-        # Standby: check 15-minute inactivity timeout before pulsing keep-alive
+        # Standby: keep button LED steady ON whenever the board has power
+        if not trigger_led.value:
+            set_led_standby()
+
+        # Check 15-minute inactivity timeout before pulsing keep-alive
         now = time.monotonic()
         if KEEPALIVE_ENABLED and not keepalive_timed_out:
             if (now - last_button_time) >= KEEPALIVE_TIMEOUT:
-                keepalive_timed_out = True
-                deenergize_coils()
-                trigger_led.value = False  # Turn off standby LED so pack can sleep & indicate timeout
-                print("Inactivity timeout ({} min) reached. Keep-alive stopped so power pack can sleep.".format(
-                    int(KEEPALIVE_TIMEOUT // 60)
-                ))
-            else:
-                if not trigger_led.value:
-                    set_led_standby()
-                if (now - last_keepalive_time) >= KEEPALIVE_INTERVAL:
-                    pulse_keepalive()
-        elif not KEEPALIVE_ENABLED:
-            if not trigger_led.value:
-                set_led_standby()
+                if DEEP_SLEEP_ON_TIMEOUT:
+                    enter_deep_sleep()
+                else:
+                    keepalive_timed_out = True
+                    deenergize_coils()
+                    print("Inactivity timeout ({} min) reached. Keep-alive stopped so power pack can sleep.".format(
+                        int(KEEPALIVE_TIMEOUT // 60)
+                    ))
+            elif (now - last_keepalive_time) >= KEEPALIVE_INTERVAL:
+                pulse_keepalive()
 
         # Print current KEEPALIVE_TIMEOUT status every 10 seconds
         if (now - last_status_print_time) >= STATUS_PRINT_INTERVAL:
