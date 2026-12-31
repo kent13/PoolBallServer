@@ -8,7 +8,7 @@ Pool Ball Server for improving repetitive shots in pool practice. The server pla
 
 ![Experimental Ramps](images/IMG_7660.JPEG)
 
-<video controls src="images/Img_7671Small.mp4" title="Title"></video>
+<video controls src="images/Img_7671Small.mp4" title="in action"></video>
 
 ## Bill of Materials & Documentation
 
