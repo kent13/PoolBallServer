@@ -11,6 +11,10 @@ Pool Ball Server for improving repetitive shots in pool practice. The server pla
 
 [Watch the Pool Ball Server in Action (MP4)](images/Img_7671Small.mp4)
 
+
+
+
+
 ## Bill of Materials & Documentation
 
 - **3D Printable Model:** `Whole Model 40mm.scad` / `Whole Model 40mm  this one.3mf` (individual printable STL pieces are in the `exports` directory).
